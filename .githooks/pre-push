@@ -1,0 +1,31 @@
+#!/usr/bin/env sh
+# Shared pre-push hook for TalentLens AI:
+# 1. Blocks direct pushes to main once origin/main exists.
+# 2. Fetches origin/main and blocks pushing stale branches until synced.
+
+set -e
+
+BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null || echo "DETACHED")
+
+if git remote get-url origin >/dev/null 2>&1; then
+    echo "Fetching latest origin/main..."
+    git fetch origin main --quiet 2>/dev/null || true
+
+    if git rev-parse --verify origin/main >/dev/null 2>&1; then
+        if [ "$BRANCH" = "main" ]; then
+            echo "ERROR: Direct pushes to 'main' are blocked."
+            echo "Push a feature branch and open a Pull Request instead:"
+            echo "  git checkout -b feat/<module>-<short-name>"
+            echo "  git push -u origin feat/<module>-<short-name>"
+            exit 1
+        fi
+
+        if ! git merge-base --is-ancestor origin/main HEAD 2>/dev/null; then
+            echo "ERROR: Your branch is behind 'origin/main' (new teammate changes exist)."
+            echo "Sync with main and re-run tests before pushing:"
+            echo "  git fetch origin"
+            echo "  git merge origin/main"
+            exit 1
+        fi
+    fi
+fi

@@ -1,0 +1,46 @@
+#!/usr/bin/env sh
+# Shared pre-commit hook for TalentLens AI.
+# Enabled once per clone via: git config core.hooksPath .githooks
+
+set -e
+
+BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null || echo "DETACHED")
+
+# 1. Block direct commits to main (allow only the very first bootstrap commit if HEAD does not exist yet)
+if [ "$BRANCH" = "main" ] && git rev-parse --verify HEAD >/dev/null 2>&1; then
+    echo "ERROR: Direct commits to 'main' are blocked."
+    echo "Create a feature branch first:"
+    echo "  git checkout -b feat/<module>-<short-name>"
+    exit 1
+fi
+
+# 2. Block staging secret files (.env, private keys)
+STAGED_SECRETS=$(git diff --cached --name-only | grep -E '(^\.env$|^\.env\.|\.(pem|key)$)' | grep -v '^\.env\.example$' || true)
+if [ -n "$STAGED_SECRETS" ]; then
+    echo "ERROR: Refusing to commit potential secret file(s):"
+    echo "$STAGED_SECRETS"
+    echo "Unstage them with: git reset HEAD <file>"
+    exit 1
+fi
+
+# 3. Fetch latest main and warn if your branch is behind your teammate's changes
+if git remote get-url origin >/dev/null 2>&1; then
+    if git fetch origin main --quiet 2>/dev/null; then
+        if git rev-parse --verify origin/main >/dev/null 2>&1; then
+            if ! git merge-base --is-ancestor origin/main HEAD 2>/dev/null; then
+                echo "WARNING: Your branch is behind 'origin/main' (your teammate merged new changes)."
+                echo "Recommended before pushing: git merge origin/main"
+            fi
+        fi
+    else
+        echo "NOTE: Could not reach 'origin' to check for teammate updates (offline?)."
+    fi
+fi
+
+# 4. Friendly reminder if code changed without updating docs/PROGRESS.md
+CODE_CHANGED=$(git diff --cached --name-only | grep -E '^(backend|frontend)/' || true)
+PROGRESS_CHANGED=$(git diff --cached --name-only | grep -E '^docs/PROGRESS\.md$' || true)
+if [ -n "$CODE_CHANGED" ] && [ -z "$PROGRESS_CHANGED" ]; then
+    echo "REMINDER: You modified code under backend/ or frontend/."
+    echo "Remember to update docs/PROGRESS.md before opening your Pull Request."
+fi

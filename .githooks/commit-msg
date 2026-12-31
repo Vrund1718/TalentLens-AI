@@ -1,0 +1,23 @@
+#!/usr/bin/env sh
+# Enforce Conventional Commits so commit history stays readable for both teammates.
+
+MSG_FILE="$1"
+FIRST_LINE=$(head -n 1 "$MSG_FILE" | tr -d '\r')
+
+# Allow automatic Merge and Revert commit messages
+if echo "$FIRST_LINE" | grep -qE '^(Merge |Revert ")'; then
+    exit 0
+fi
+
+PATTERN='^(feat|fix|docs|chore|test|refactor|ci|style|perf|revert)(\([a-z0-9_-]+\))?: .{3,}'
+if ! echo "$FIRST_LINE" | grep -qE "$PATTERN"; then
+    echo "ERROR: Invalid commit message format:"
+    echo "  $FIRST_LINE"
+    echo ""
+    echo "Use Conventional Commits, for example:"
+    echo "  feat(auth): add JWT login endpoint"
+    echo "  fix(jobs): enforce organization_id filter"
+    echo "  docs(progress): update Phase 1 status"
+    echo "  chore(ci): update ruff configuration"
+    exit 1
+fi
